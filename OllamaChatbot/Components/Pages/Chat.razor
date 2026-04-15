@@ -1,0 +1,136 @@
+@page "/chat"
+@using OllamaChatbot.Services
+@inject OllamaService OllamaService
+@rendermode InteractiveServer
+
+<div class="container-fluid h-100 d-flex flex-column" style="max-width: 900px; margin: 0 auto; padding: 20px;">
+    <h1 class="mb-4">Ollama Chatbot</h1>
+    
+    <!-- Chat History -->
+    <div class="chat-container flex-grow-1 border rounded p-3 mb-3 overflow-auto" style="background-color: #f8f9fa; max-height: 500px;">
+        @if (messages.Count == 0)
+        {
+            <p class="text-muted text-center">Start a conversation...</p>
+        }
+        else
+        {
+            @foreach (var msg in messages)
+            {
+                <div class="mb-3">
+                    <div class="@(msg.IsUser ? "text-end" : "text-start")">
+                        <span class="badge @(msg.IsUser ? "bg-primary" : "bg-success")">
+                            @(msg.IsUser ? "You" : "Ollama")
+                        </span>
+                    </div>
+                    <div class="@(msg.IsUser ? "text-end" : "text-start")">
+                        <div class="d-inline-block p-2 rounded @(msg.IsUser ? "bg-primary text-white" : "bg-light border")">
+                            @msg.Content
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        @if (isLoading)
+        {
+            <div class="text-start">
+                <span class="badge bg-success">Ollama</span>
+                <div class="d-inline-block p-2 rounded bg-light border">
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    Thinking...
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Error Message -->
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            @errorMessage
+            <button type="button" class="btn-close" @onclick="ClearError"></button>
+        </div>
+    }
+
+    <!-- Input Section -->
+    <div class="input-group">
+        <input 
+            type="text" 
+            class="form-control" 
+            placeholder="Type your message..." 
+            @bind="userInput"
+            @onkeyup="HandleKeyPress"
+            disabled="@isLoading"
+        />
+        <button 
+            class="btn btn-primary" 
+            @onclick="SendMessage"
+            disabled="@(isLoading || string.IsNullOrWhiteSpace(userInput))"
+        >
+            @if (isLoading)
+            {
+                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                <span>Sending...</span>
+            }
+            else
+            {
+                <span>Send</span>
+            }
+        </button>
+    </div>
+</div>
+
+@code {
+    private List<ChatMessage> messages = new();
+    private string userInput = string.Empty;
+    private bool isLoading = false;
+    private string errorMessage = string.Empty;
+
+    private async Task SendMessage()
+    {
+        if (string.IsNullOrWhiteSpace(userInput))
+            return;
+
+        var userMessage = userInput.Trim();
+        messages.Add(new ChatMessage { Content = userMessage, IsUser = true });
+        userInput = string.Empty;
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var response = await OllamaService.GenerateResponseAsync(userMessage);
+            messages.Add(new ChatMessage { Content = response, IsUser = false });
+        }
+        catch (InvalidOperationException ex)
+        {
+            errorMessage = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An error occurred: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !isLoading)
+        {
+            await SendMessage();
+        }
+    }
+
+    private void ClearError()
+    {
+        errorMessage = string.Empty;
+    }
+
+    private class ChatMessage
+    {
+        public string Content { get; set; } = string.Empty;
+        public bool IsUser { get; set; }
+    }
+}
